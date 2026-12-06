@@ -1,0 +1,29 @@
+#!/bin/sh -
+
+# Wrapper around steam that makes XDG Base Directory specs working.
+
+set -eu
+
+# Set default values for the variables as defined in the XDG base directory spec
+# (https://specifications.freedesktop.org/basedir-spec/latest/):
+XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-$HOME/.local/etc}
+XDG_CACHE_HOME=${XDG_CACHE_HOME:-$HOME/.local/var/cache}
+XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
+XDG_STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/var/lib}
+STEAM_HOME=$XDG_DATA_HOME/steamhome
+
+HOME=$STEAM_HOME
+mkdir -p $STEAM_HOME
+
+spath=$(readlink -f "$0")
+IFS=:
+for p in $PATH; do
+	epath=$p/steam
+	if [ -x "$epath" ] && [ "$(readlink -f "$epath")" != "$spath" ]; then
+		exec "$epath" "$@"
+	fi
+done
+
+echo 'command not found: steam' >&2
+exit 127

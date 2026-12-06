@@ -1,0 +1,111 @@
+#!/usr/bin/env sh
+
+set -e
+set -u
+
+script="$(basename "$0")"
+RETURN_OK=0
+ERR_USER=1
+ERR_INTERNAL=2
+ERR_COMMAND=127
+
+which()
+(
+    test $# -gt 0 || return 1
+    cmd="$1"; shift
+    if [ $# -gt 0 ]; then
+        ignored="$1"
+        shift
+    fi
+    test $# -eq 0 || return 1
+
+    IFS=:
+    for p in $PATH; do
+       cmdpath=$p/$cmd
+
+       if ! cmdpath_resolved=$(readlink -f "$cmdpath"); then
+           continue
+       fi
+
+        case "$ignored" in (*:$cmdpath:*|*:$cmdpath_resolved:*)
+           continue
+        esac
+
+        if [ -x "$cmdpath" ]; then
+            echo "$cmdpath"
+            return 0
+        fi
+    done
+    return $ERR_COMMAND
+)
+
+die()
+{
+    retvalue=$(($1 + 0)); shift
+    if [ $retvalue -eq $ERR_INTERNAL ]; then
+        printf 'Internal error: ' >&2
+    fi
+    printf "$@" >&2
+    echo >&2
+    exit $retvalue
+}
+
+help()
+{
+    cat <<- EOF
+    Usage: $script [OPTION...] COMMAND ...
+
+    Options:
+        -h          Display this help message and exit.
+        -i FILEPATH In addition to ignoring the wrapper script location,
+                    also ignore FILEPATH when searching the command
+        -t          Test if the command could be unwrapped
+        -v          Verbose mode
+EOF
+}
+
+ignored=":"
+test=false
+verbose=false
+while getopts :hi:tv opt; do
+    case "$opt" in
+        (h) help; exit $RETURN_OK ;;
+        (i) ignored="$ignored$OPTARG:" ;;
+        (t) test=true ;;
+        (v) verbose=true ;;
+        (:) die $ERR_USER 'Missing argument for -%s' "$OPTARG" ;;
+        ('?') die $ERR_USER 'Unknown option: -%s' "$OPTARG" ;;
+        (*) die $ERR_INTERNAL 'Unhandled option: -%s' "$OPTARG" ;;
+    esac
+done
+shift $((OPTIND - 1))
+
+test $# -gt 0 || die $ERR_USER 'Specify a command!'
+cmd="$1"
+shift
+
+case "$cmd" in (*/*)
+    die $ERR_USER 'Specify only the command, not path!'
+esac
+
+if ! wpath="$(which "$cmd" "$ignored")"; then
+    die $ERR_COMMAND 'Command not found: %s' "$cmd"
+fi
+
+if ! rpath="$(which "$cmd" ":$wpath$ignored")"; then
+    if $test; then
+        exit $ERR_USER
+    fi
+    die $ERR_COMMAND 'Wrapper script not unwrappable: %s' "$wpath"
+fi
+
+if $verbose; then
+    printf '%s\n' "$rpath"
+fi
+
+if $test; then
+    exit 0
+fi
+
+exec "$rpath" "$@"
+

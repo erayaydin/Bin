@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# neomutt wrapper: use a direct-color terminfo when the terminal supports truecolor,
+# so the Nord hex colors in colors.muttrc work (xterm-256color caps curses at 256).
+if [[ ${COLORTERM:-} == truecolor || ${COLORTERM:-} == 24bit ]] && infocmp xterm-direct >/dev/null 2>&1; then
+  export TERM=xterm-direct
+fi
+exec /usr/bin/neomutt -F "${XDG_CONFIG_HOME:-$HOME/.config}/neomutt/neomuttrc" "$@"
