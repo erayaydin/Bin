@@ -4,6 +4,7 @@ Eray's Bin Directory
 - `common/`: any OS
 - `linux/`: Linux
 - `wrappers/`: same name as the program they wrap
+- `polybar/`: polybar modules, called by path
 
 # common
 
@@ -21,6 +22,13 @@ Eray's Bin Directory
 - `mail-toggle`: mail sync on/off (polybar), `now`, `status`
 - `screencast`: record a region as `.mkv` and `.gif` (ffmpeg, slop)
 - `updates`: pending package count (polybar)
+
+# polybar
+
+- `cpu-freq`: average CPU clock
+- `gpu-temp`: NVIDIA temperature and clock, `off` while the dGPU sleeps
+- `fan`: ThinkPad fan level and RPM; `cycle`, `up`, `down`, `auto` (`/usr/local/bin/thinkpad-fan`)
+- `power-profile`: platform profile; `toggle`, `up`, `down`, `auto` (`/usr/local/bin/power-profile`)
 
 # wrappers
 

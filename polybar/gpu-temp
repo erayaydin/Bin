@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# NVIDIA GPU temperature and clock; never wakes a suspended dGPU
+
+WARN=80
+NORMAL_BG="#313244"
+WARN_BG="#f38ba8"
+DARK_FG="#1e1e2e"
+ICON="󰢮"
+
+dev=$(grep -l '^DRIVER=nvidia$' /sys/bus/pci/devices/*/uevent 2>/dev/null | head -n1)
+dev=${dev%/uevent}
+
+if [[ -n $dev && $(<"$dev/power/runtime_status") == suspended ]]; then
+    echo "%{B$NORMAL_BG}  $ICON off  %{B-}"
+    exit 0
+fi
+
+IFS=', ' read -r temp clock < <(
+    nvidia-smi --query-gpu=temperature.gpu,clocks.gr --format=csv,noheader,nounits 2>/dev/null
+)
+
+# Newer drivers report decimals
+if [[ $temp =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    temp=$(LC_ALL=C printf '%.0f' "$temp")
+else
+    temp=
+fi
+
+if [[ $clock =~ ^[0-9]+$ ]]; then
+    clock=" ${clock}MHz"
+else
+    clock=
+fi
+
+if [[ -z $temp ]]; then
+    echo "%{B$NORMAL_BG}  $ICON --  %{B-}"
+elif ((temp >= WARN)); then
+    echo "%{B$WARN_BG}%{F$DARK_FG}  $ICON ${temp}°C${clock}  %{F-}%{B-}"
+else
+    echo "%{B$NORMAL_BG}  $ICON ${temp}°C${clock}  %{B-}"
+fi

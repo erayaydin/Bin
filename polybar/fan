@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# ThinkPad fan: fan [status|cycle|up|down|auto]
+#   cycle: auto -> 2 -> 4 -> 7 -> auto
+#   up/down: manual level 1-7 (from auto: 5/3)
+#   status: back to auto when a manual level < 7 reaches GUARD_TEMP
+
+GUARD_TEMP=90
+HELPER=/usr/local/bin/thinkpad-fan
+PROC=/proc/acpi/ibm/fan
+
+ICON=$'\U000f0210'
+NORMAL_BG="#313244"
+MANUAL_BG="#f9e2af"
+MAX_BG="#f38ba8"
+DARK_FG="#1e1e2e"
+
+level() {
+    awk '/^level:/ { print $2 }' "$PROC"
+}
+
+rpm() {
+    local f v max=0
+    for f in /sys/devices/platform/thinkpad_hwmon/hwmon/hwmon*/fan*_input; do
+        v=$(<"$f")
+        if ((v > max)); then
+            max=$v
+        fi
+    done
+    echo "$max"
+}
+
+cpu_temp() {
+    local z
+    for z in /sys/class/thermal/thermal_zone*; do
+        if [[ $(<"$z/type") == x86_pkg_temp ]]; then
+            echo $(($(<"$z/temp") / 1000))
+            return
+        fi
+    done
+    echo 0
+}
+
+set_level() {
+    if ! sudo -n "$HELPER" "$1" 2>/dev/null; then
+        notify-send --app-name=Fan --urgency=critical "Fan control failed" \
+            "Could not run $HELPER $1"
+        return 1
+    fi
+}
+
+cur=$(level)
+
+case "${1:-status}" in
+    cycle)
+        case $cur in
+            auto | [0-1]) set_level 2 ;;
+            [2-3]) set_level 4 ;;
+            [4-6]) set_level 7 ;;
+            *) set_level auto ;;
+        esac
+        ;;
+    up)
+        case $cur in
+            auto) set_level 5 ;;
+            [0-6]) set_level $((cur + 1)) ;;
+        esac
+        ;;
+    down)
+        case $cur in
+            auto) set_level 3 ;;
+            [2-7]) set_level $((cur - 1)) ;;
+            disengaged | full-speed) set_level 7 ;;
+        esac
+        ;;
+    auto)
+        set_level auto
+        ;;
+    *)
+        if [[ $cur =~ ^[0-6]$ ]] && (($(cpu_temp) >= GUARD_TEMP)); then
+            if set_level auto; then
+                notify-send --app-name=Fan --urgency=critical "Fan back to auto" \
+                    "CPU reached $(cpu_temp)°C on manual level $cur."
+            fi
+            cur=$(level)
+        fi
+
+        speed=$(rpm)
+        case $cur in
+            auto) echo "%{B$NORMAL_BG}  $ICON auto $speed  %{B-}" ;;
+            [0-7]) echo "%{B$MANUAL_BG}%{F$DARK_FG}  $ICON L$cur $speed  %{F-}%{B-}" ;;
+            *) echo "%{B$MAX_BG}%{F$DARK_FG}  $ICON MAX $speed  %{F-}%{B-}" ;;
+        esac
+        ;;
+esac

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Average CPU clock, joined to the cpu-temp block
+awk '{ sum += $1; n++ } END { if (n) printf "%%{B#313244}%.1fGHz  %%{B-}\n", sum / n / 1e6 }' \
+    /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq
