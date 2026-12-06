@@ -1,64 +1,90 @@
 #!/usr/bin/env bash
-# mail-toggle: turn background mail sync on/off (polybar button + CLI).
-#
-#   mail-toggle            toggle
-#   mail-toggle on|off     set explicitly
-#   mail-toggle now        sync immediately (only while ON)
-#   mail-toggle status     polybar label (icon + unread count), used by the module
-#
-# ON : sync once right away (this is when the GPG passphrase popup appears,
-#      i.e. when you asked for it), then the 5-minute timer keeps syncing.
-# OFF: timer and Proton Bridge stopped, no network traffic, and gpg-agent forgets cached
-#      passphrases, so nothing can decrypt your passwords in the background.
-#      neomutt keeps working offline; mail you send is queued until ON again.
+# mail-toggle [on|off|toggle|now|status]: background mail sync switch (polybar)
+# ON: sync now (gpg popup here), then every 5 minutes
+# OFF: timer and Proton Bridge stopped, gpg cache cleared; sent mail queues
 set -uo pipefail
 
 timer=mailsync.timer
 export NOTMUCH_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/notmuch/default/config"
 
-is_on() { systemctl --user is-active --quiet "$timer"; }
+is_on() {
+    systemctl --user is-active --quiet "$timer"
+}
 
-notify() { command -v notify-send >/dev/null && notify-send -a mail -i "$1" "$2" "${3:-}"; }
-
-polybar_refresh() { :; }   # module polls every 15s; clicks re-run it immediately
+notify() {
+    if command -v notify-send >/dev/null; then
+        notify-send -a mail -i "$1" "$2" "${3:-}"
+    fi
+}
 
 turn_on() {
-  # Sync once now in the background (passphrase popup appears here), then
-  # enable the timer (also across reboots).
-  systemctl --user start --no-block mailsync.service
-  systemctl --user enable --now "$timer" 2>/dev/null
-  notify mail-send-receive "Mail sync ON" "Syncing now, then every 5 minutes"
+    systemctl --user start --no-block mailsync.service
+    # Stays on after reboot
+    systemctl --user enable --now "$timer" 2>/dev/null
+    notify mail-send-receive "Mail sync ON" "Syncing now, then every 5 minutes"
 }
 
 turn_off() {
-  systemctl --user disable --now "$timer" 2>/dev/null   # stays OFF after reboot
-  systemctl --user stop mailsync.service 2>/dev/null   # abort a running sync
-  pkill -x mbsync 2>/dev/null
-  systemctl --user stop protonmail-bridge.service 2>/dev/null   # mailsync starts it again
-  gpg-connect-agent reloadagent /bye >/dev/null 2>&1   # forget cached passphrases
-  notify mail-mark-junk "Mail sync OFF" "No background sync, passphrases cleared"
+    # Stays off after reboot
+    systemctl --user disable --now "$timer" 2>/dev/null
+    # Abort a running sync
+    systemctl --user stop mailsync.service 2>/dev/null
+    pkill -x mbsync 2>/dev/null
+    # mailsync starts it again
+    systemctl --user stop protonmail-bridge.service 2>/dev/null
+    # Forget cached passphrases
+    gpg-connect-agent reloadagent /bye >/dev/null 2>&1
+    notify mail-mark-junk "Mail sync OFF" "No background sync, passphrases cleared"
+}
+
+# Polybar label: icon, unread count, queued mail
+status() {
+    local unread queued q=""
+    if ! unread=$(notmuch count 'tag:inbox and tag:unread' 2>/dev/null); then
+        unread="?"
+    fi
+    queued=$(find "${XDG_STATE_HOME:-$HOME/.local/var/lib}/msmtp/queue" -name '*.mail' 2>/dev/null | wc -l)
+    if ((queued > 0)); then
+        q=" ↑$queued"
+    fi
+    if ! is_on; then
+        # Off (dim)
+        echo "%{F#4c566a}󰇯%{F-} %{F#4c566a}$unread$q%{F-}"
+    elif systemctl --user is-active --quiet mailsync.service; then
+        # Syncing
+        echo "%{F#88c0d0}󰑓%{F-} $unread$q"
+    else
+        echo "%{F#a3be8c}󰇮%{F-} $unread$q"
+    fi
 }
 
 case "${1:-toggle}" in
-  on)     turn_on;  polybar_refresh ;;
-  off)    turn_off; polybar_refresh ;;
-  toggle) if is_on; then turn_off; else turn_on; fi; polybar_refresh ;;
-  now)    # sync immediately, only if sync is ON (OFF means: no decrypt, no network)
-          if is_on; then systemctl --user start --no-block mailsync.service
-          else notify mail-mark-junk "Mail sync is OFF" "Left-click the mail icon to turn it on"; fi ;;
-  status)
-    unread=$(notmuch count 'tag:inbox and tag:unread' 2>/dev/null || echo "?")
-    queued=$(find "${XDG_STATE_HOME:-$HOME/.local/var/lib}/msmtp/queue" -name '*.mail' 2>/dev/null | wc -l)
-    q=""; (( queued > 0 )) && q=" ↑$queued"
-    if is_on; then
-      if systemctl --user is-active --quiet mailsync.service; then
-        echo "%{F#88c0d0}󰑓%{F-} $unread$q"        # syncing right now
-      else
-        echo "%{F#a3be8c}󰇮%{F-} $unread$q"        # on
-      fi
-    else
-      echo "%{F#4c566a}󰇯%{F-} %{F#4c566a}$unread$q%{F-}"   # off (dim)
-    fi
-    ;;
-  *) echo "usage: mail-toggle [on|off|toggle|now|status]" >&2; exit 2 ;;
+    on)
+        turn_on
+        ;;
+    off)
+        turn_off
+        ;;
+    toggle)
+        if is_on; then
+            turn_off
+        else
+            turn_on
+        fi
+        ;;
+    now)
+        # Only while ON: OFF means no decrypt, no network
+        if is_on; then
+            systemctl --user start --no-block mailsync.service
+        else
+            notify mail-mark-junk "Mail sync is OFF" "Left-click the mail icon to turn it on"
+        fi
+        ;;
+    status)
+        status
+        ;;
+    *)
+        echo "usage: mail-toggle [on|off|toggle|now|status]" >&2
+        exit 2
+        ;;
 esac
