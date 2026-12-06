@@ -1,117 +1,31 @@
 Eray's Bin Directory
 ===
 
-This project contains utility scripts.
+- `common/`: any OS
+- `linux/`: Linux
+- `wrappers/`: same name as the program they wrap
 
-# Utilities
+# common
 
-## Disable G300 Keyboard
+- `colortest`: terminal colour test
+- `ssh-send-term`: send the current terminfo to a remote host
 
-This utility script is disable automatically `Logitech G300s Optical Gaming Mouse`'s keyboard functionality.
+# linux
 
-## Feh Background
+- `battery-notify`: charger and low-battery notifications (`battery-notify.service`)
+- `battery-state`: older battery notifier (acpi)
+- `cleanup`: package and cache cleanup, asks before each step (`--no-confirm`)
+- `display-on`: turn off the X screensaver
+- `keyboard-backlight`: `up`, `down`, `max`/`on`, `off`, `show`, `night`, `<level>`, `allowusers`, `disallowusers`
+- `launcher`, `launcher-apps`: rofi (windows, apps, commands / apps only)
+- `lockscreen`: betterlockscreen
+- `mail-toggle`: mail sync on/off (polybar), `now`, `status`
+- `screencast`: record a region as `.mkv` and `.gif` (ffmpeg, slop)
+- `updates`: pending package count (polybar)
 
-This utility script is call `feh` with specific background.
+# wrappers
 
-## Keyboard Backlight
-
-This utility script change backlight of keyboard. Add `kbd` alias for easy use.
-
-Increase keyboard backlight
-
-```
-$ kbd up
-```
-
-Decrease keyboard backlight
-
-```
-$ kbd down
-```
-
-Maximize keyboard backlight
-
-```
-$ kbd max
-```
-
-or
-
-```
-$ kbd on
-```
-
-Turn off keyboard backlight
-
-```
-$ kbd off
-```
-
-Show current keyboard backlight
-
-```
-$ kbd show
-3
-```
-
-Switch to `night` mode on keyboard backlight (switch to level 1)
-
-```
-$ kbd night
-```
-
-Allow users group for changing keyboard backlight
-
-```
-$ kbd allowusers
-```
-
-Disallow users group for changing keyboard backlight
-
-```
-$ kbd disallowusers
-```
-
-Set keyboard backlight to specific level
-
-```
-$ kbd 3
-```
-
-## Screencast
-
-Record a screencast as `.mkv` and `.gif`. Require `ffmpeg`,`notify-send` and `slop`.
-
-## Start Web
-
-Starts web development services (`nginx`,`mariadb`,`redis`,`php-fpm`)
-
-## Stop Web
-
-Stops web development services (`nginx`,`mariadb`,`redis`,`php-fpm`)
-
-## WIP:Battery State
-
-> **Work In Progress**
-
-Creates notification about charging and discharging on battery.
-
-## WIP:SSH Send Term
-
-> **Work In Progress**
-
-Send current term info to remote server.
-
-## WIP:Unified Remote Server
-
-Toggle unified remote server with XDG base directory support.
-
-# Todo
-
-- Remove `Start Web` and `Stop Web` utilities and create an extendible `Toggle Web` script.
-- Feedback changes to user on `Keyboard Backlight` utility.
-- Customization feature for `Feh Background` utility.
-- Add support for another region selection (`slop`) on `Screencast` utility.
-- Finish "Battery State" program.
-- Finish "SSH Send Term" program.
-- Fix `urserver` XDG directory support problem.
+- `neomutt`: truecolor terminfo when available
+- `qutebrowser`: dwb-style sessions
+- `steam`: XDG base directories
+- `unwrap`: run the real program behind a wrapper
