@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+
+# usage: cleanup [--no-confirm]
+#   --no-confirm   run every step without asking (default: prompt before each)
+
+NO_CONFIRM=0
+for arg in "$@"; do
+    case "$arg" in
+        --no-confirm) NO_CONFIRM=1 ;;
+        -h|--help)
+            echo "usage: cleanup [--no-confirm]"
+            exit 0 ;;
+        *)
+            echo "cleanup: unknown argument: $arg" >&2
+            echo "usage: cleanup [--no-confirm]" >&2
+            exit 1 ;;
+    esac
+done
+
+has() { command -v "$1" >/dev/null 2>&1; }
+
+# Run a step, asking first unless --no-confirm was given.
+run() {
+    if [ "$NO_CONFIRM" -ne 1 ]; then
+        printf 'Should I run this: %s ? [y/N] ' "$*"
+        read -r reply </dev/tty 2>/dev/null || reply=n
+        case "$reply" in
+            [yY] | [yY][eE][sS]) ;;
+            *) echo "  skipped"; return ;;
+        esac
+    fi
+    "$@"
+}
+
+USER_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}"
+
+# Prune old xinit logs, keeping `latest` and the file it points to
+prune_xinit_logs() {
+    local log_dir="$HOME/.local/var/log/X11/xinit/:0"
+    [ -L "$log_dir/latest" ] || { echo "  no 'latest' symlink, skipping"; return; }
+    local keep
+    keep=$(basename "$(readlink "$log_dir/latest")")
+    [ -n "$keep" ] || return
+    find "$log_dir" -maxdepth 1 -type f ! -name 'latest' ! -name "$keep" -delete
+}
+
+# JetBrains: keep the newest version per product, drop older version caches
+prune_jetbrains() {
+    local dir="$USER_CACHE_DIR/JetBrains"
+    [ -d "$dir" ] || return
+    local product old_version
+    for product in $(ls -1 "$dir" | sed -E 's/[0-9]{4}\.[0-9]+$//' | sort -u); do
+        [ -n "$product" ] || continue
+        ls -1d "$dir/$product"[0-9]* 2>/dev/null | sort -V | head -n -1 | \
+            while IFS= read -r old_version; do rm -Rf "$old_version"; done
+    done
+}
+
+# ---- leftover dotdirs from removed programs ----
+run rm -Rf "$HOME/.java"
+run rm -Rf "$HOME/.nv"
+run rm -Rf "$HOME/.android"
+
+# ---- logs ----
+run prune_xinit_logs
+
+# ---- caches ----
+# Browser + regenerable tool caches
+run rm -Rf "$USER_CACHE_DIR/qutebrowser" "$USER_CACHE_DIR/chromium"
+run rm -Rf "$USER_CACHE_DIR/npm" "$USER_CACHE_DIR/golangci-lint" \
+           "$USER_CACHE_DIR/gopls" "$USER_CACHE_DIR/goimports"
+
+# Package-manager caches (tool-native clean, only if the tool is installed)
+has uv       && run uv cache clean
+has pnpm     && run pnpm store prune
+has pip      && run pip cache purge
+has composer && run composer clear-cache
+has yay      && run yay -Sc --aur --noconfirm
+
+# System package cache (needs root): remove cached non-installed package versions
+has pacman   && run sudo pacman -Sc --noconfirm
+
+# IDE caches
+run prune_jetbrains

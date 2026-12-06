@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+#
+# battery-notify: desktop notifications for battery events.
+#
+#   - Charger connected / disconnected  (instant, via udev events)
+#   - Battery low / critical            (while on battery)
+#
+# Reads /sys/class/power_supply directly (no acpi/upower needed) and
+# notifies through notify-send (dunst). Meant to run as a systemd user
+# service: battery-notify.service.
+#
+# Optional overrides in $XDG_CONFIG_HOME/battery-notify/config, e.g.:
+#   LOW=25
+#   CRITICAL=10
+#   POLL=60
+
+LOW=20       # % at/below which a "battery low" warning is shown once
+CRITICAL=10  # % at/below which a sticky critical warning is shown (re-shown on every 1% drop)
+POLL=60      # seconds between capacity checks when no udev event arrives
+
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/battery-notify/config"
+# shellcheck source=/dev/null
+[[ -r $conf ]] && . "$conf"
+
+PS_DIR=/sys/class/power_supply
+ICON_DIR=/usr/share/icons/Adwaita/symbolic
+
+battery=$(for d in "$PS_DIR"/*; do
+    [[ $(<"$d/type") == Battery ]] && { echo "$d"; break; }
+done)
+[[ -n $battery ]] || { echo "battery-notify: no battery found in $PS_DIR" >&2; exit 1; }
+
+icon() {
+    local f
+    f=$(find "$ICON_DIR" -name "$1.svg" -print -quit 2>/dev/null)
+    echo "${f:-$1}"
+}
+
+# notify URGENCY ICON SUMMARY BODY  (returns notify-send's status)
+notify() {
+    local cap
+    cap=$(<"$battery/capacity")
+    notify-send --app-name=Battery --urgency="$1" --icon="$(icon "$2")" \
+        --hint=string:x-dunst-stack-tag:battery \
+        --hint=int:value:"$cap" \
+        "$3" "$4"
+}
+
+# A charger is connected if any mains/USB supply reports online.
+plugged() {
+    local d
+    for d in "$PS_DIR"/*; do
+        case $(<"$d/type") in
+            Mains|USB) [[ -r $d/online && $(<"$d/online") == 1 ]] && return 0 ;;
+        esac
+    done
+    return 1
+}
+
+prev_plugged=
+warned=0      # 0 = none, 1 = low shown, 2 = critical shown
+warned_cap=101
+
+check() {
+    local cap now status
+    cap=$(<"$battery/capacity")
+    status=$(<"$battery/status")
+    plugged && now=1 || now=0
+
+    if [[ -n $prev_plugged && $now != "$prev_plugged" ]]; then
+        if (( now )); then
+            notify low battery-good-charging-symbolic \
+                "Charger connected" "Battery at ${cap}% · ${status}"
+        else
+            notify normal battery-good-symbolic \
+                "Charger disconnected" "Battery at ${cap}% · on battery power"
+        fi
+    fi
+    prev_plugged=$now
+
+    if (( now )); then
+        warned=0 warned_cap=101
+        return
+    fi
+
+    if (( cap <= CRITICAL && (warned < 2 || cap < warned_cap) )); then
+        notify critical battery-empty-symbolic \
+            "Battery critical" "${cap}% remaining. Plug in the charger now." \
+            && warned=2 warned_cap=$cap
+    elif (( cap <= LOW && warned < 1 )); then
+        notify normal battery-caution-symbolic \
+            "Battery low" "${cap}% remaining." \
+            && warned=1 warned_cap=$cap
+    fi
+}
+
+exec {mon}< <(exec udevadm monitor --udev --subsystem-match=power_supply)
+
+check
+while true; do
+    if read -r -t "$POLL" -u "$mon" _; then
+        # A plug event arrives as a burst of uevents; drain it, then check once.
+        while read -r -t 0.5 -u "$mon" _; do :; done
+    elif (( $? <= 128 )); then
+        echo "battery-notify: udevadm monitor exited" >&2
+        exit 1
+    fi
+    check
+done
