@@ -13,7 +13,6 @@ Eray's Bin Directory
 # linux
 
 - `battery-notify`: charger and low-battery notifications (`battery-notify.service`)
-- `battery-state`: older battery notifier (acpi)
 - `cleanup`: package and cache cleanup, asks before each step (`--no-confirm`)
 - `display-on`: turn off the X screensaver
 - `keyboard-backlight`: `up`, `down`, `max`/`on`, `off`, `show`, `night`, `<level>`, `allowusers`, `disallowusers`
