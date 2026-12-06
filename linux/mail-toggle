@@ -8,7 +8,7 @@
 #
 # ON : sync once right away (this is when the GPG passphrase popup appears,
 #      i.e. when you asked for it), then the 5-minute timer keeps syncing.
-# OFF: timer stopped, no network traffic, and gpg-agent forgets cached
+# OFF: timer and Proton Bridge stopped, no network traffic, and gpg-agent forgets cached
 #      passphrases, so nothing can decrypt your passwords in the background.
 #      neomutt keeps working offline; mail you send is queued until ON again.
 set -uo pipefail
@@ -34,6 +34,7 @@ turn_off() {
   systemctl --user disable --now "$timer" 2>/dev/null   # stays OFF after reboot
   systemctl --user stop mailsync.service 2>/dev/null   # abort a running sync
   pkill -x mbsync 2>/dev/null
+  systemctl --user stop protonmail-bridge.service 2>/dev/null   # mailsync starts it again
   gpg-connect-agent reloadagent /bye >/dev/null 2>&1   # forget cached passphrases
   notify mail-mark-junk "Mail sync OFF" "No background sync, passphrases cleared"
 }
