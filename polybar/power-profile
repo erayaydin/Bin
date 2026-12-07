@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Platform profile: power-profile [status|toggle|auto|up|down]
+# TLP profile: power-profile [status|toggle|auto|up|down]
 #   toggle: performance <-> balanced
-#   auto: performance on AC, balanced on battery
-#   up/down: low-power <-> balanced <-> performance
+#   auto: TLP's profile for the power source (performance on AC, balanced on battery)
+#   up/down: power-saver <-> balanced <-> performance
 
-HELPER=/usr/local/bin/power-profile
 PROFILE=/sys/firmware/acpi/platform_profile
 
 NORMAL_BG="#313244"
@@ -15,19 +14,41 @@ ICON_PERF=$'\U000f04c5'
 ICON_BAL=$'\U000f0f85'
 ICON_LOW=$'\U000f0f86'
 
+on_ac() {
+    local s
+    for s in /sys/class/power_supply/*; do
+        if [[ $(<"$s/type") == Mains && $(<"$s/online") == 1 ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
 set_profile() {
-    if ! "$HELPER" "$1" >/dev/null 2>&1; then
+    if ! tlpctl set "$1" >/dev/null 2>&1; then
         notify-send --app-name=Power --urgency=critical "Power profile change failed" \
-            "Could not run $HELPER $1"
+            "Could not run tlpctl set $1"
         return 1
     fi
 }
 
+# TLP sets the platform profile: performance, balanced, low-power
 cur=$(<"$PROFILE")
 
 case "${1:-status}" in
-    toggle | auto)
-        set_profile "$1"
+    toggle)
+        if [[ $cur == performance ]]; then
+            set_profile balanced
+        else
+            set_profile performance
+        fi
+        ;;
+    auto)
+        if on_ac; then
+            set_profile performance
+        else
+            set_profile balanced
+        fi
         ;;
     up)
         case $cur in
@@ -38,7 +59,7 @@ case "${1:-status}" in
     down)
         case $cur in
             performance) set_profile balanced ;;
-            balanced) set_profile low-power ;;
+            balanced) set_profile power-saver ;;
         esac
         ;;
     *)

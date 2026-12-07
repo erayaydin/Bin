@@ -28,7 +28,7 @@ Eray's Bin Directory
 - `cpu-freq`: average CPU clock
 - `gpu-temp`: NVIDIA temperature and clock, `off` while the dGPU sleeps
 - `fan`: ThinkPad fan level and RPM; `cycle`, `up`, `down`, `auto` (`/usr/local/bin/thinkpad-fan`)
-- `power-profile`: platform profile; `toggle`, `up`, `down`, `auto` (`/usr/local/bin/power-profile`)
+- `power-profile`: TLP profile; `toggle`, `up`, `down`, `auto` (`tlpctl`, no root)
 
 # wrappers
 
