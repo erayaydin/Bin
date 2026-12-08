@@ -1,0 +1,16 @@
+#!/bin/sh
+# tmux session for a new terminal: main if no window shows it, else a throwaway one
+# exit in the last pane closes the terminal (ws sessions keep the global detach-on-destroy)
+
+if tmux has-session -t '=main' 2>/dev/null; then
+    attached=$(tmux display-message -p -t '=main:' '#{session_attached}')
+else
+    attached=0
+fi
+
+if [ "$attached" = 0 ]; then
+    exec tmux new-session -A -s main \; set-option detach-on-destroy on
+fi
+
+# gone when its window closes
+exec tmux new-session \; set-option detach-on-destroy on \; set-option destroy-unattached on

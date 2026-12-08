@@ -10,6 +10,7 @@ Eray's Bin Directory
 
 - `colortest`: terminal colour test
 - `ssh-send-term`: send the current terminfo to a remote host
+- `tmux-term`: tmux for a new terminal (WezTerm): `main`, or a new session if `main` is already open; `exit` closes the terminal
 
 # linux
 
